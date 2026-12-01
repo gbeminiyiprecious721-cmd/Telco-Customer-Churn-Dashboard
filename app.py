@@ -754,12 +754,14 @@ def make_hbar_chart(categories, values, title):
         marker_color=colors,
         text=labels,
         textposition="outside",
+        cliponaxis=False,   # keep the label on the longest bar from being cut off
     ))
     fig.update_layout(
         title=title,
         template=TEMPLATE,
         font=PLOT_FONT,
-        xaxis=dict(title="Churn Rate (%)", showgrid=True),
+        # headroom so the longest bar's label fits inside the plot area
+        xaxis=dict(title="Churn Rate (%)", showgrid=True, range=[0, max_val * 1.2 if max_val else 1]),
         yaxis=dict(autorange="reversed"),
         height=320,
         margin=dict(l=20, r=40, t=50, b=20),
@@ -1156,11 +1158,12 @@ def page_machine_learning(ml_data):
             marker_color=COLOR_LOW,
             text=[f"{v:.3f}" for v in rf_imp_df["importance"].tolist()],
             textposition="outside",
+            cliponaxis=False,
         ))
         fig_imp.update_layout(
             template=TEMPLATE,
             font=PLOT_FONT,
-            xaxis_title="Importance Score",
+            xaxis=dict(title="Importance Score", range=[0, float(rf_imp_df["importance"].max()) * 1.2]),
             yaxis=dict(autorange="reversed"),
             height=380,
             margin=dict(l=20, r=60, t=30, b=40),
@@ -1246,6 +1249,7 @@ def page_machine_learning(ml_data):
         marker_color=coef_colors,
         text=[f"{v:.3f}" for v in lr_sorted["coefficient"].tolist()],
         textposition="outside",
+        cliponaxis=False,
     ))
     fig_lr.update_layout(
         template=TEMPLATE,
