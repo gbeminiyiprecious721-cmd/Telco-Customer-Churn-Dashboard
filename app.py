@@ -173,8 +173,12 @@ Telco-Customer-Churn-Dashboard/
     df["TotalCharges"] = pd.to_numeric(df["TotalCharges"], errors="coerce")
 
     # Tenure bucket
+    # include_lowest=True keeps the 11 customers with tenure 0 (newly signed) in
+    # the 0-12m bucket; without it they fall outside every bin and show up as a
+    # stray "nan" bucket, which also made 0-12m churn read 47.68% instead of 47.44%.
     df["tenure_bucket"] = pd.cut(
-        df["tenure"], bins=TENURE_BINS, labels=TENURE_LABELS, right=True
+        df["tenure"], bins=TENURE_BINS, labels=TENURE_LABELS, right=True,
+        include_lowest=True,
     )
     df["tenure_bucket"] = df["tenure_bucket"].astype(str)
 
