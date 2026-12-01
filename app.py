@@ -804,7 +804,8 @@ def page_executive_overview(df_clean, sql_data, ml_data):
 
     # ── KPI Row ──────────────────────────────────────────────────────────────
     st.markdown("---")
-    cols = st.columns(6)
+    # Two rows of three: six columns truncate every label and value below ~1200px.
+    cols = st.columns(3) + st.columns(3)
     with cols[0]:
         st.metric("Total Customers", f"{total_cust:,}")
     with cols[1]:
