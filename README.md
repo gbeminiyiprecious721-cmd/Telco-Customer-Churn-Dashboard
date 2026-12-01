@@ -27,10 +27,10 @@ Two models were compared on a stratified 20% held-out test set (1,407 customers,
 
 | Model | Accuracy | ROC-AUC | Churner precision | Churner recall |
 |---|---|---|---|---|
-| Logistic Regression | **79.8%** | **0.836** | **0.65** | **0.51** |
-| Random Forest | 76.1% | 0.806 | 0.56 | 0.49 |
+| Logistic Regression | **79.8%** | **0.836** | **0.654** | **0.511** |
+| Random Forest | 76.4% | 0.807 | 0.563 | 0.505 |
 
-Logistic Regression is the better model on every measure here. It identifies about half of the customers who churn, and about two in three of the customers it flags do churn. Neither model has been tuned or set to a business cost threshold, so treat this as a baseline comparison, not a finished retention model. Random Forest results shift slightly between runs and library versions (churner recall between about 0.49 and 0.51).
+Logistic Regression is the better model on every measure here. It identifies about half of the customers who churn, and about two in three of the customers it flags do churn. Neither model has been tuned or set to a business cost threshold, so treat this as a baseline comparison, not a finished retention model. The Random Forest row is what the deployed app shows. Random Forest results shift slightly between runs and library versions (a local run gave 76.1%, 0.806 and churner recall 0.489), and Logistic Regression leads on every measure in both.
 
 ![Model comparison table with the recommendation banner](docs/images/ml-model-comparison.png)
 
