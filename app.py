@@ -808,7 +808,7 @@ def page_executive_overview(df_clean, sql_data, ml_data):
     with cols[1]:
         st.metric("Churn Rate", f"{churn_rate:.2f}%", help="Business target: below 20%")
     with cols[2]:
-        st.metric("Revenue at Risk", f"${rev_monthly:,.0f}/mo")
+        st.metric("Revenue at Risk", f"${rev_monthly/1000:,.0f}K/mo", help=f"${rev_monthly:,.0f} a month: monthly charges of customers who churned")
     with cols[3]:
         st.metric("Avg Monthly Charges", f"${avg_charge:.2f}")
     with cols[4]:
