@@ -358,11 +358,24 @@ def train_models(_df):
             "Precision (wt)": round(precision_score(y_t, y_pred, average="weighted"), 4),
             "Recall (wt)":    round(recall_score(y_t, y_pred, average="weighted"), 4),
             "F1 (wt)":        round(f1_score(y_t, y_pred, average="weighted"), 4),
+            # Churner-class (positive class) metrics: the weighted figures above
+            # are dominated by the larger "retained" class and Recall (wt) always
+            # equals Accuracy, so these show how well churners are actually found.
+            "Churner Precision": round(precision_score(y_t, y_pred, zero_division=0), 4),
+            "Churner Recall":    round(recall_score(y_t, y_pred, zero_division=0), 4),
+            "Churner F1":        round(f1_score(y_t, y_pred, zero_division=0), 4),
             "ROC-AUC":        round(roc_auc_score(y_t, y_prob), 4),
         }
 
     lr_metrics = compute_metrics(lr_pipeline, X_test, y_test)
     rf_metrics = compute_metrics(rf_pipeline, X_test, y_test)
+
+    # Pick the better model from the measured results instead of hard-coding it.
+    # ROC-AUC is threshold-free; ties go to the simpler model (logistic regression).
+    if lr_metrics["ROC-AUC"] >= rf_metrics["ROC-AUC"]:
+        best_name, best_pipeline, best_metrics = "Logistic Regression", lr_pipeline, lr_metrics
+    else:
+        best_name, best_pipeline, best_metrics = "Random Forest", rf_pipeline, rf_metrics
 
     # Feature names after OHE
     fitted_preprocessor = rf_pipeline.named_steps["pre"]
@@ -402,6 +415,9 @@ def train_models(_df):
         "Precision (wt)":  [lr_metrics["Precision (wt)"], rf_metrics["Precision (wt)"]],
         "Recall (wt)":     [lr_metrics["Recall (wt)"],    rf_metrics["Recall (wt)"]],
         "F1 (wt)":         [lr_metrics["F1 (wt)"],        rf_metrics["F1 (wt)"]],
+        "Churner Precision": [lr_metrics["Churner Precision"], rf_metrics["Churner Precision"]],
+        "Churner Recall":    [lr_metrics["Churner Recall"],    rf_metrics["Churner Recall"]],
+        "Churner F1":        [lr_metrics["Churner F1"],        rf_metrics["Churner F1"]],
         "ROC-AUC":         [lr_metrics["ROC-AUC"],        rf_metrics["ROC-AUC"]],
     })
 
@@ -410,6 +426,9 @@ def train_models(_df):
         "rf_pipeline":   rf_pipeline,
         "lr_metrics":    lr_metrics,
         "rf_metrics":    rf_metrics,
+        "best_name":     best_name,
+        "best_pipeline": best_pipeline,
+        "best_metrics":  best_metrics,
         "cm_lr":         cm_lr,
         "cm_rf":         cm_rf,
         "fpr_lr":        fpr_lr,
@@ -528,7 +547,7 @@ Return ONLY Markdown with these exact sections:
             f"**Auto-pay enrolment**: offer a $5/month bill credit to {highest_risk_payment} users switching to automatic payments — targets the 45.29% churn segment.",
             f"**Onboarding programme**: launch 90-day structured onboarding for new customers (0–12m tenure has 47.44% churn) — protecting ~$83K/yr with a 5-point churn reduction.",
             f"**Fibre quality initiative**: invest in network quality and proactive support for {highest_risk_internet} subscribers at 41.89% churn.",
-            f"**Predictive intervention**: deploy the trained RF model to score all active customers monthly; prioritise proactive outreach for the top-quartile risk cohort.",
+            f"**Predictive intervention**: deploy the best-performing trained model (see the Machine Learning page) to score all active customers monthly; prioritise proactive outreach for the top-quartile risk cohort.",
         ]
         result = {
             "executive_summary": exec_summary,
@@ -601,7 +620,7 @@ Do not include INSERT, UPDATE, DELETE, DROP, ALTER, CREATE, TRUNCATE, EXEC, or E
 
 def explain_customer_risk(customer_id: str, df: pd.DataFrame, rf_pipeline, feature_cols: list) -> dict:
     """
-    Look up customer, score with RF pipeline, return risk assessment dict.
+    Look up customer, score with the best model's pipeline, return risk assessment dict.
     """
     customer_df = df[df["customerID"] == customer_id.strip()]
     if customer_df.empty:
@@ -767,8 +786,9 @@ def page_executive_overview(df_clean, sql_data, ml_data):
     rev_annual   = float(q6["annual_revenue_at_risk"].iloc[0])
     avg_charge   = float(df_clean["MonthlyCharges"].mean())
 
-    rf_accuracy  = ml_data["rf_metrics"]["Accuracy"]
-    rf_recall    = ml_data["rf_metrics"]["Recall (wt)"]
+    best_name     = ml_data["best_name"]
+    best_accuracy = ml_data["best_metrics"]["Accuracy"]
+    best_recall   = ml_data["best_metrics"]["Churner Recall"]
 
     churned_q7   = q7[q7["churn_status"] == "Churned"]
     avg_m_churned = (
@@ -782,15 +802,15 @@ def page_executive_overview(df_clean, sql_data, ml_data):
     with cols[0]:
         st.metric("Total Customers", f"{total_cust:,}")
     with cols[1]:
-        st.metric("Churn Rate", f"{churn_rate:.2f}%", delta=f"-{churn_rate:.2f}% target: <20%", delta_color="inverse")
+        st.metric("Churn Rate", f"{churn_rate:.2f}%", help="Business target: below 20%")
     with cols[2]:
         st.metric("Revenue at Risk", f"${rev_monthly:,.0f}/mo")
     with cols[3]:
         st.metric("Avg Monthly Charges", f"${avg_charge:.2f}")
     with cols[4]:
-        st.metric("RF Accuracy", f"{rf_accuracy*100:.1f}%")
+        st.metric("Model Accuracy", f"{best_accuracy*100:.1f}%", help=f"{best_name}, held-out test set")
     with cols[5]:
-        st.metric("RF Recall", f"{rf_recall*100:.1f}%")
+        st.metric("Churner Recall", f"{best_recall*100:.1f}%", help=f"Share of customers who churned that {best_name} identified")
 
     st.markdown("---")
 
@@ -856,7 +876,7 @@ def page_executive_overview(df_clean, sql_data, ml_data):
 - **Fiber optic** subscribers exhibit **41.89%** churn — quality/price perception gap likely driver.
 - **New customers (0–12m)** churn at **47.44%** — the first year is the critical retention window.
 - Churned customers have **higher average monthly charges** (${avg_m_churned:.2f} vs $61.27 for retained).
-- Random Forest model achieves **{rf_accuracy*100:.1f}% accuracy** and **{rf_recall*100:.1f}% weighted recall**.
+- {best_name} (best model by ROC-AUC) achieves **{best_accuracy*100:.1f}% accuracy** and identifies **{best_recall*100:.1f}% of customers who churn**.
 """)
 
     # ── Top 5 Recommendations ────────────────────────────────────────────────
@@ -866,7 +886,7 @@ def page_executive_overview(df_clean, sql_data, ml_data):
         ("2️⃣ Auto-Pay Enrolment", "Provide a $5/month bill credit for switching from electronic check to automatic payment. The 45.29% churn rate drops to ~16% with auto-pay."),
         ("3️⃣ First-Year Onboarding", "Launch a 90-day structured onboarding programme for new customers. The 0–12m cohort has 47.44% churn — the highest of any tenure segment."),
         ("4️⃣ Fibre Quality Initiative", "Investigate and improve fibre optic service quality. At 41.89% churn, fibre subscribers represent significant revenue risk."),
-        ("5️⃣ Predictive Retention Scoring", "Deploy the Random Forest model to score all active customers monthly. Prioritise proactive outreach for top-quartile risk customers."),
+        ("5️⃣ Predictive Retention Scoring", "Deploy the best-performing model (see the Machine Learning page) to score all active customers monthly. Prioritise proactive outreach for top-quartile risk customers."),
     ]
     for title, body in recs:
         st.info(f"**{title}** — {body}")
@@ -1080,7 +1100,7 @@ def page_machine_learning(ml_data):
     st.subheader("📋 Model Comparison")
 
     def _highlight_rf(row):
-        if row["Model"] == "Random Forest":
+        if row["Model"] == ml_data["best_name"]:
             return ["background-color: #E3F2FD; font-weight: bold"] * len(row)
         return [""] * len(row)
 
@@ -1090,12 +1110,33 @@ def page_machine_learning(ml_data):
             "Precision (wt)": "{:.4f}",
             "Recall (wt)":    "{:.4f}",
             "F1 (wt)":        "{:.4f}",
+            "Churner Precision": "{:.4f}",
+            "Churner Recall":    "{:.4f}",
+            "Churner F1":        "{:.4f}",
             "ROC-AUC":        "{:.4f}",
         }),
         use_container_width=True,
         hide_index=True,
     )
-    st.info("🏆 **Random Forest is recommended** — higher F1, Recall, and Accuracy. Crucial for identifying actual churners (higher recall minimises missed interventions).")
+    # Recommendation text is built from the measured results, never hard-coded.
+    _lr, _rf = ml_data["lr_metrics"], ml_data["rf_metrics"]
+    _best, _other = (
+        ("Logistic Regression", "Random Forest")
+        if ml_data["best_name"] == "Logistic Regression"
+        else ("Random Forest", "Logistic Regression")
+    )
+    _bm = ml_data["best_metrics"]
+    _om = _rf if _best == "Logistic Regression" else _lr
+    _measures = ["Accuracy", "Churner Precision", "Churner Recall", "Churner F1", "ROC-AUC"]
+    _leads = [m for m in _measures if _bm[m] > _om[m]]
+    st.info(
+        f"🏆 **{_best} is the stronger model on this test set** — it leads {_other} on "
+        f"{len(_leads)} of {len(_measures)} measures"
+        + (f" ({', '.join(_leads)})" if _leads else "")
+        + f". It identifies {_bm['Churner Recall']*100:.0f}% of customers who churn, so "
+        f"about {100 - _bm['Churner Recall']*100:.0f}% are still missed: treat these as baseline models, "
+        "not a finished retention system."
+    )
 
     st.markdown("---")
 
@@ -1364,7 +1405,7 @@ def page_ai_assistant(df_clean, sql_data, ml_data):
                     risk_info = explain_customer_risk(
                         customer_id,
                         df_clean,
-                        ml_data["rf_pipeline"],
+                        ml_data["best_pipeline"],
                         FEATURE_COLS,
                     )
 
@@ -1423,7 +1464,7 @@ def main():
         st.markdown("---")
         st.caption("Data: WA Telco Customer Churn")
         st.caption("Records: 7,043 customers")
-        st.caption("Model: Random Forest (AUC=0.830)")
+        st.caption("Model: see Machine Learning page")
 
     # ── Load data & models ────────────────────────────────────────────────────
     try:
